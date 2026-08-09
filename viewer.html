@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Viewer</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .app-container {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 24px;
+            padding: 30px;
+            text-align: center;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            max-width: 800px;
+            width: 90%;
+        }
+
+        h1 {
+            font-weight: 800;
+            font-size: 28px;
+            margin-top: 0;
+            margin-bottom: 24px;
+            background: linear-gradient(to right, #10b981, #3b82f6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .video-wrapper {
+            position: relative;
+            border-radius: 16px;
+            overflow: hidden;
+            background: #000;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        video {
+            width: 100%;
+            height: 65vh;
+            min-height: 500px;
+            display: block;
+            object-fit: cover;
+        }
+
+        /* 🚀 The new floating glass icon button */
+        .mute-btn {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+            padding: 0;
+            z-index: 10;
+        }
+
+        .mute-btn:hover {
+            background: rgba(0, 0, 0, 0.8);
+            transform: scale(1.1);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+
+        .status-badge {
+            display: inline-block;
+            margin-top: 20px;
+            padding: 8px 16px;
+            background: rgba(16, 185, 129, 0.1);
+            color: #10b981;
+            border: 1px solid rgba(16, 185, 129, 0.2);
+            border-radius: 50px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <h1>📺 Live Viewer</h1>
+        
+        <div class="video-wrapper">
+            <video id="remoteVideo" autoplay muted playsinline></video>
+            
+            <!-- Floating Icon Button (Hidden until video starts) -->
+            <button id="muteToggleBtn" class="mute-btn" style="display: none;" onclick="toggleMute()">
+                <!-- Icon: Muted (Speaker with X) -->
+                <svg id="icon-muted" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+                <!-- Icon: Unmuted (Speaker with Waves) - Hidden initially -->
+                <svg id="icon-unmuted" style="display: none;" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="status-badge">🟢 Waiting for stream...</div>
+    </div>
+
+    <script>
+        const ws = new WebSocket('wss://127.0.0.1:8080');
+        const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+
+        // 1. When Broadcaster sends video, put it on screen
+        pc.ontrack = event => {
+            const remoteVid = document.getElementById('remoteVideo');
+            remoteVid.srcObject = event.streams[0];
+            
+            remoteVid.play().catch(e => console.error(e));
+
+            // Show the "Live" badge
+            document.querySelector('.status-badge').innerText = "🔴 Live Streaming";
+            document.querySelector('.status-badge').style.color = "#ef4444";
+            document.querySelector('.status-badge').style.background = "rgba(239, 68, 68, 0.1)";
+            document.querySelector('.status-badge').style.borderColor = "rgba(239, 68, 68, 0.2)";
+
+            // Show the floating mute button!
+            document.getElementById('muteToggleBtn').style.display = "flex";
+        };
+
+        // 2. Beautiful Icon Toggle Logic
+        function toggleMute() {
+            const vid = document.getElementById('remoteVideo');
+            const iconMuted = document.getElementById('icon-muted');
+            const iconUnmuted = document.getElementById('icon-unmuted');
+
+            if (vid.muted) {
+                // Turn sound ON
+                vid.muted = false;
+                iconMuted.style.display = "none";
+                iconUnmuted.style.display = "block";
+                document.getElementById('muteToggleBtn').style.border = "1px solid rgba(16, 185, 129, 0.5)"; // Glows green
+            } else {
+                // Turn sound OFF
+                vid.muted = true;
+                iconMuted.style.display = "block";
+                iconUnmuted.style.display = "none";
+                document.getElementById('muteToggleBtn').style.border = "1px solid rgba(255, 255, 255, 0.2)";
+            }
+        }
+
+        // 3. Handle network routing
+        pc.onicecandidate = event => {
+            if (event.candidate) {
+                setTimeout(() => {
+                    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ice: event.candidate }));
+                }, 500);
+            }
+        };
+
+        // 4. Listen for the Broadcaster's Offer
+        ws.onmessage = async event => {
+            try {
+                const data = JSON.parse(event.data);
+                if (data.sdp && data.sdp.type === 'offer') {
+                    await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+                    const answer = await pc.createAnswer();
+                    await pc.setLocalDescription(answer);
+                    ws.send(JSON.stringify({ sdp: pc.localDescription }));
+                } else if (data.ice) {
+                    await pc.addIceCandidate(new RTCIceCandidate(data.ice));
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        };
+    </script>
+</body>
+</html>
